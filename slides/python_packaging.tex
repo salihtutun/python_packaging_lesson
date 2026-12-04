@@ -1,0 +1,795 @@
+% =====================================================================
+%  DAT 561 - Building Your Own Python Package
+%  Compile:  pdflatex python_packaging.tex   (run twice)
+% =====================================================================
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usetheme{Madrid}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric}
+
+% ---------- colors ----------
+\definecolor{pyblue}{RGB}{48,105,152}
+\definecolor{pyyellow}{RGB}{255,212,59}
+\definecolor{codebg}{RGB}{246,248,250}
+\definecolor{codegreen}{RGB}{0,128,0}
+\definecolor{codegray}{RGB}{110,110,110}
+\definecolor{codestr}{RGB}{163,21,21}
+\definecolor{okgreen}{RGB}{30,140,60}
+\definecolor{badred}{RGB}{190,30,30}
+
+\setbeamercolor{structure}{fg=pyblue}
+\setbeamercolor{palette primary}{bg=pyblue,fg=white}
+\setbeamercolor{palette secondary}{bg=pyblue!85!black,fg=white}
+\setbeamercolor{palette tertiary}{bg=pyblue!70!black,fg=white}
+\setbeamercolor{title}{bg=pyblue,fg=white}
+\setbeamercolor{frametitle}{bg=pyblue,fg=white}
+\setbeamercolor{block title}{bg=pyblue,fg=white}
+\setbeamercolor{block body}{bg=pyblue!8}
+
+% ---------- code style ----------
+\lstdefinestyle{py}{
+  language=Python,
+  basicstyle=\ttfamily\footnotesize,
+  keywordstyle=\color{pyblue}\bfseries,
+  stringstyle=\color{codestr},
+  commentstyle=\color{codegreen}\itshape,
+  backgroundcolor=\color{codebg},
+  showstringspaces=false,
+  frame=single, rulecolor=\color{black!15},
+  columns=fullflexible, keepspaces=true,
+  xleftmargin=4pt, xrightmargin=4pt,
+  morekeywords={True,False,None},
+}
+\lstdefinestyle{sh}{
+  language={},
+  commentstyle=\color{pyyellow},
+  stringstyle=\color{white},
+  keywordstyle=\color{white},
+  backgroundcolor=\color{black!85},
+  basicstyle=\ttfamily\footnotesize\color{white},
+  frame=single, rulecolor=\color{black},
+  columns=fullflexible, keepspaces=true,
+  xleftmargin=4pt, xrightmargin=4pt,
+}
+\lstdefinestyle{plain}{
+  basicstyle=\ttfamily\footnotesize,
+  backgroundcolor=\color{codebg},
+  frame=single, rulecolor=\color{black!15},
+  columns=fullflexible, keepspaces=true,
+  xleftmargin=4pt, xrightmargin=4pt,
+}
+\lstset{style=py}
+
+\newcommand{\code}[1]{\texttt{\color{pyblue}#1}}
+\newcommand{\tcode}[1]{\texttt{#1}}   % code font without color (for titles)
+
+\title[Building a Python Package]{Building Your Own Python Package}
+\subtitle{From lab notebook functions to \tcode{pip install}}
+\author{DAT 561 -- Introduction to Python and Data Science}
+\date[Lab Session]{Lab Session\\[0.8em]
+  \small Materials: \url{https://github.com/salihtutun/python_packaging_lesson}}
+% =====================================================================
+\begin{document}
+
+\begin{frame}
+  \titlepage
+\end{frame}
+
+% ---------------------------------------------------------------------
+\begin{frame}{Today's plan}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \begin{enumerate}
+      \item Why do we need packages?
+      \item Vocabulary: module, package, distribution
+      \item How \code{import} finds code
+      \item Building a package, file by file
+      \item \code{pyproject.toml} explained
+      \item Installing with \code{pip}
+      \item Testing with \code{pytest}
+      \item Building and sharing (wheel, GitHub, PyPI)
+      \item Versions, common errors, checklist
+    \end{enumerate}
+    \column{0.42\textwidth}
+    \begin{block}{Goal}
+      Take the functions we wrote in our labs and turn them into a package
+      anyone can install with
+      \begin{center}\code{pip install mylabkit}\end{center}
+      and use with
+      \begin{center}\code{import mylabkit}\end{center}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Why packages?}
+
+\begin{frame}[fragile]{We already use packages every day}
+\begin{lstlisting}
+import numpy as np                # Lab 8:  Monte Carlo
+import pandas as pd               # Labs 9-13: DataFrames
+import matplotlib.pyplot as plt   # Lab 10: plotting
+\end{lstlisting}
+  \vspace{0.3em}
+  Someone wrote this code once, packaged it, and now
+  \alert{millions of people} install it with one command:
+\begin{lstlisting}[style=sh]
+pip install pandas
+\end{lstlisting}
+  \vspace{0.3em}
+  \textbf{Today we become the ``someone''}: we will package \emph{our own} lab code.
+\end{frame}
+
+\begin{frame}[fragile]{The copy--paste problem}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    In Lab 11 we wrote:
+\begin{lstlisting}
+def japanese_car(car_name):
+    name = car_name.lower()
+    brands = ["honda", "mazda",
+              "toyota", "nissan"]
+    return any(b in name
+               for b in brands)
+\end{lstlisting}
+    In Lab 12 we needed it again... \emph{copy--paste}.\\
+    In the final project... \emph{copy--paste}.
+    \column{0.47\textwidth}
+    \begin{alertblock}{What goes wrong?}
+      \begin{itemize}
+        \item Fix a bug in one copy, the others stay broken
+        \item Notebooks get long and messy
+        \item Hard to share with classmates
+        \item No proof the code still works
+      \end{itemize}
+    \end{alertblock}
+    \begin{block}{The package solution}
+      Write once $\rightarrow$ install $\rightarrow$ \code{import} anywhere.
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Vocabulary}
+
+\begin{frame}{Vocabulary}
+  \renewcommand{\arraystretch}{1.25}
+  \begin{tabular}{@{}p{0.2\textwidth}p{0.45\textwidth}p{0.28\textwidth}@{}}
+    \toprule
+    \textbf{Term} & \textbf{Meaning} & \textbf{Example}\\
+    \midrule
+    Module       & One \code{.py} file                              & \code{basics.py}\\
+    Package      & A folder of modules with an \code{\_\_init\_\_.py} & \code{mylabkit/}\\
+    Project      & Package + \code{pyproject.toml} + tests + README  & \code{my\_first\_package/}\\
+    Distribution & The installable file you share                    & \code{mylabkit-0.1.0-...whl}\\
+    pip          & The tool that installs distributions              & \code{pip install pandas}\\
+    PyPI         & The online store where \code{pip} downloads from  & \code{pypi.org}\\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.8em}
+  \begin{block}{Install name vs.\ import name}
+    They can differ: \code{pip install scikit-learn} but \code{import sklearn}.
+  \end{block}
+\end{frame}
+
+\begin{frame}{The road from a script to a package}
+  \centering
+  \begin{tikzpicture}[
+      node distance=0.55cm,
+      box/.style={draw=pyblue, very thick, rounded corners, fill=pyblue!8,
+                  minimum width=2.3cm, minimum height=1.3cm, align=center, font=\small},
+      arr/.style={-{Stealth[length=3mm]}, very thick, pyblue}]
+    \node[box] (s) {\textbf{Script}\\ \scriptsize one file,\\ \scriptsize copy--paste};
+    \node[box, right=of s] (m) {\textbf{Module}\\ \scriptsize \code{import}\\ \scriptsize same folder only};
+    \node[box, right=of m] (p) {\textbf{Package}\\ \scriptsize folder +\\ \scriptsize \code{\_\_init\_\_.py}};
+    \node[box, right=of p] (t) {\textbf{Project}\\ \scriptsize + \code{pyproject}\\ \scriptsize \code{.toml}};
+    \node[box, right=of t, fill=pyyellow!50, draw=orange!80!black] (i) {\textbf{Installed}\\ \scriptsize \code{pip install}\\ \scriptsize use anywhere};
+    \draw[arr] (s) -- (m);
+    \draw[arr] (m) -- (p);
+    \draw[arr] (p) -- (t);
+    \draw[arr] (t) -- (i);
+  \end{tikzpicture}
+  \vspace{1.2em}
+
+  \begin{columns}[T]
+    \column{0.45\textwidth}
+    \textbf{Steps 1--3}: organize the code
+    \column{0.45\textwidth}
+    \textbf{Steps 4--5}: make it installable and shareable
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{How import works}
+
+\begin{frame}[fragile]{How does \tcode{import} find code?}
+  Python searches the folders in the list \code{sys.path}, in order:
+\begin{lstlisting}
+import sys
+for folder in sys.path:
+    print(folder)
+\end{lstlisting}
+\begin{lstlisting}[style=plain]
+C:\Users\you\Documents\lab           <- the folder of your notebook
+C:\Users\you\anaconda3\python311.zip <- the standard library
+C:\Users\you\anaconda3\Lib\site-packages   <- packages installed by pip
+\end{lstlisting}
+  \begin{block}{Two ways to make your code importable}
+    \begin{enumerate}
+      \item Put the \code{.py} file \textbf{next to} your notebook \hfill (works only there)
+      \item \textbf{Install it} with \code{pip} into \code{site-packages} \hfill (works everywhere)
+    \end{enumerate}
+  \end{block}
+\end{frame}
+
+% =====================================================================
+\section{Step 1--2: Modules}
+
+\begin{frame}[fragile]{Step 1--2: a module is just a \tcode{.py} file}
+  \begin{columns}[T]
+    \column{0.55\textwidth}
+    \textbf{\code{my\_lab\_tools.py}} (Lab 5 functions)
+\begin{lstlisting}
+def centered_average(nums):
+    """Mean without min and max."""
+    s = sorted(nums)
+    middle = s[1:-1]
+    return sum(middle) / len(middle)
+
+def has22(int_list):
+    """True if a 2 is next to a 2."""
+    for i in range(len(int_list) - 1):
+        if int_list[i] == int_list[i+1] == 2:
+            return True
+    return False
+
+if __name__ == "__main__":
+    print(centered_average([1, 2, 3, 4, 100]))
+\end{lstlisting}
+    \column{0.42\textwidth}
+    \textbf{Notebook in the same folder}
+\begin{lstlisting}
+import my_lab_tools
+my_lab_tools.has22([1, 2, 2])
+# True
+
+from my_lab_tools import has22
+\end{lstlisting}
+    \begin{block}{\tcode{if \_\_name\_\_ == "\_\_main\_\_":}}
+      \small Runs only with \code{python my\_lab\_tools.py},
+      \textbf{not} when the file is imported.
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{The limit of a module}
+  From a notebook in a \emph{different} folder:
+\begin{lstlisting}
+import my_lab_tools
+\end{lstlisting}
+\begin{lstlisting}[style=plain]
+ModuleNotFoundError: No module named 'my_lab_tools'
+\end{lstlisting}
+  \vspace{0.5em}
+  \begin{itemize}
+    \item The file is not next to the notebook, and it is not installed.
+    \item Copying the file everywhere is copy--paste again.
+  \end{itemize}
+  \vspace{0.5em}
+  \begin{block}{Solution}
+    Organize the code as a \textbf{package} and \textbf{install} it with \code{pip}.
+  \end{block}
+\end{frame}
+
+% =====================================================================
+\section{Step 3--4: The package}
+
+\begin{frame}[fragile]{Step 3: the project layout (``src layout'')}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+\begin{lstlisting}[style=plain]
+my_first_package/        <- PROJECT folder
+|-- pyproject.toml       <- the ID card
+|-- README.md            <- instructions
+|-- LICENSE              <- who may use it
+|-- src/
+|   `-- mylabkit/        <- PACKAGE (import)
+|       |-- __init__.py  <- front door
+|       |-- basics.py        Labs 1, 5
+|       `-- pandas_help.py   Labs 11, 13
+`-- tests/
+    `-- test_basics.py   <- automatic checks
+\end{lstlisting}
+    \column{0.45\textwidth}
+    \begin{block}{Why a \tcode{src/} folder?}
+      \small
+      Your code cannot be imported ``by accident'' from the project folder.
+      Python must use the \textbf{installed} version, so you test exactly what
+      your users get.
+    \end{block}
+    \begin{block}{Naming rules}
+      \small
+      Package names: lowercase, no spaces, no dashes.\\
+      \code{mylabkit} \textcolor{okgreen}{\checkmark} \quad
+      \code{My Lab-Kit} \textcolor{badred}{$\times$}
+    \end{block}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Modules: group functions by topic}
+  \begin{columns}[T]
+    \column{0.49\textwidth}
+    \textbf{\code{src/mylabkit/basics.py}}
+\begin{lstlisting}
+"""Functions from Labs 1 and 5."""
+
+def is_prime(x):
+    """Return True if x is prime."""
+    if x < 2:
+        return False
+    for i in range(2, int(x**0.5) + 1):
+        if x % i == 0:
+            return False
+    return True
+
+def centered_average(nums): ...
+def has22(int_list): ...
+\end{lstlisting}
+    \column{0.49\textwidth}
+    \textbf{\code{src/mylabkit/pandas\_help.py}}
+\begin{lstlisting}
+"""Helpers for .apply() / .groupby()."""
+
+def japanese_car(car_name):
+    """True for a Japanese brand."""
+    ...
+
+def temp_category(temp):
+    """'high' / 'middle' / 'low'."""
+    ...
+
+def standardize_by_group(df, g, v):
+    """z-score of v inside each g."""
+    return df.groupby(g)[v].transform(
+        lambda x: (x - x.mean()) / x.std())
+\end{lstlisting}
+  \end{columns}
+  \vspace{0.3em}
+  \small Write a \textbf{docstring} for every function: it is what \code{help(...)} shows.
+\end{frame}
+
+\begin{frame}[fragile]{\tcode{\_\_init\_\_.py}: the front door of the package}
+\begin{lstlisting}
+"""mylabkit: functions from our DAT 561 labs."""
+
+from .basics import centered_average, has22, is_prime
+from .pandas_help import japanese_car, standardize_by_group, temp_category
+
+__version__ = "0.1.0"
+\end{lstlisting}
+  \begin{itemize}
+    \item Its presence makes the folder a \textbf{package}.
+    \item It runs when someone writes \code{import mylabkit}.
+    \item \code{from .basics import ...}: the \textbf{dot} means ``the module \code{basics}
+          in \emph{this} package'' (a \emph{relative import}).
+    \item It decides the public API:
+  \end{itemize}
+  \vspace{-0.3em}
+\begin{lstlisting}
+mylabkit.is_prime(7)          # short, thanks to __init__.py
+mylabkit.basics.is_prime(7)   # also works
+\end{lstlisting}
+\end{frame}
+
+% =====================================================================
+\section{pyproject.toml}
+
+\begin{frame}[fragile]{Step 4: \tcode{pyproject.toml}, the ID card of the package}
+  \begin{columns}[T]
+    \column{0.56\textwidth}
+\begin{lstlisting}[style=plain]
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mylabkit"
+version = "0.1.0"
+description = "Functions from our labs"
+readme = "README.md"
+requires-python = ">=3.9"
+dependencies = ["pandas"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+\end{lstlisting}
+    \column{0.41\textwidth}
+    \small
+    \textbf{\code{[build-system]}}\\
+    Which tool turns the folder into an installable file (\emph{setuptools}).
+
+    \vspace{0.5em}
+    \textbf{\code{[project]}}\\
+    Name for \code{pip install}, version, description, Python version,
+    and \textbf{dependencies}: installed automatically with your package.
+
+    \vspace{0.5em}
+    \textbf{\code{[tool.setuptools...]}}\\
+    Where the code lives: inside \code{src/}.
+  \end{columns}
+  \vspace{0.3em}
+  \small One file replaces the old \code{setup.py}. It uses TOML syntax: \code{key = value}, sections in \code{[brackets]}.
+\end{frame}
+
+\begin{frame}[fragile]{More things \tcode{pyproject.toml} can do}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    \textbf{Optional extras}
+\begin{lstlisting}[style=plain]
+[project.optional-dependencies]
+dev = ["pytest", "build"]
+\end{lstlisting}
+\begin{lstlisting}[style=sh]
+pip install -e ".[dev]"
+\end{lstlisting}
+    \textbf{Authors and license}
+\begin{lstlisting}[style=plain]
+authors = [{ name = "DAT 561 Class" }]
+license = "MIT"
+license-files = ["LICENSE"]
+\end{lstlisting}
+    \column{0.47\textwidth}
+    \textbf{Ship data files inside the package}
+\begin{lstlisting}[style=plain]
+[tool.setuptools.package-data]
+dat561kit = ["data/*.csv"]
+\end{lstlisting}
+\begin{lstlisting}
+from importlib import resources
+import pandas as pd
+
+def load_mtcars():
+    f = (resources.files("dat561kit")
+         / "data" / "mtcars.csv")
+    with f.open() as fh:
+        return pd.read_csv(fh)
+\end{lstlisting}
+    \small No more \code{FileNotFoundError: data/mtcars.csv}!
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Step 5: Install}
+
+\begin{frame}[fragile]{Step 5: install with \tcode{pip}}
+\begin{lstlisting}[style=sh]
+pip install .              # normal install (a copy of the code)
+pip install -e .           # editable install (links to your source files)
+\end{lstlisting}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \begin{block}{Editable mode \tcode{-e}}
+      \small Python reads \emph{your} files directly.\\
+      Edit \code{basics.py} $\rightarrow$ the change is live.\\
+      \textbf{Use it while developing.}
+    \end{block}
+    \column{0.48\textwidth}
+    \begin{block}{In Jupyter}
+      \small Use \code{\%pip install -e ./my\_first\_package}\\
+      then \textbf{Kernel $\rightarrow$ Restart} once.\\
+      Add \code{\%load\_ext autoreload} and \code{\%autoreload 2}
+      to pick up edits automatically.
+    \end{block}
+  \end{columns}
+  \vspace{0.5em}
+  \textbf{Check it:}
+\begin{lstlisting}[style=sh]
+pip show mylabkit          # name, version, location, dependencies
+pip list                   # mylabkit 0.1.0 is now next to pandas!
+\end{lstlisting}
+\end{frame}
+
+\begin{frame}[fragile]{Now use it like any other package}
+\begin{lstlisting}
+import mylabkit as mk
+import pandas as pd
+
+mk.is_prime(97)                          # True
+mk.centered_average([1, 1, 5, 5, 10, 8, 7])  # 5.2
+
+cars = pd.read_csv("mtcars.csv")
+cars["japanese"]   = cars["car_name"].apply(mk.japanese_car)    # Lab 11
+cars["efficiency"] = cars["mpg"] / cars["hp"]
+cars.groupby("japanese")["efficiency"].mean()
+
+cars["mpg_z"] = mk.standardize_by_group(cars, "cyl", "mpg")    # Lab 13
+
+help(mk.temp_category)                   # shows the docstring
+\end{lstlisting}
+  \begin{block}{}
+    Works from \textbf{any} folder, any notebook, any project.
+  \end{block}
+\end{frame}
+
+\begin{frame}{Tip: virtual environments}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    A \textbf{virtual environment} is a separate, clean Python installation for one project.
+    \begin{itemize}
+      \item Project A needs \code{pandas 1.5}, project B needs \code{pandas 2.2}: no conflict
+      \item Test your package the way a new user would
+      \item Delete it any time; nothing else breaks
+    \end{itemize}
+    \column{0.47\textwidth}
+    \textbf{Plain Python}
+    {\footnotesize
+    \begin{tabular}{@{}l@{}}
+      \code{python -m venv .venv}\\
+      \code{.venv\textbackslash Scripts\textbackslash activate} \quad (Windows)\\
+      \code{source .venv/bin/activate} \quad (Mac)\\
+    \end{tabular}}
+
+    \vspace{0.8em}
+    \textbf{Anaconda}
+    {\footnotesize
+    \begin{tabular}{@{}l@{}}
+      \code{conda create -n pkglab python=3.11}\\
+      \code{conda activate pkglab}\\
+    \end{tabular}}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Testing}
+
+\begin{frame}[fragile]{Step 6a: test it with \tcode{pytest}}
+  \begin{columns}[T]
+    \column{0.52\textwidth}
+    \textbf{\code{tests/test\_basics.py}}
+\begin{lstlisting}
+from mylabkit import is_prime, has22
+
+def test_primes():
+    for x in [2, 3, 5, 7, 97]:
+        assert is_prime(x)
+
+def test_not_primes():
+    for x in [0, 1, 4, 9, 35]:
+        assert not is_prime(x)
+
+def test_has22():
+    assert has22([1, 2, 2])
+    assert not has22([2, 1, 2])
+\end{lstlisting}
+    \column{0.45\textwidth}
+    \small
+    \begin{itemize}
+      \item File name starts with \code{test\_}
+      \item Function name starts with \code{test\_}
+      \item \code{assert} = ``this must be True''
+    \end{itemize}
+\begin{lstlisting}[style=sh]
+pytest -q
+\end{lstlisting}
+\begin{lstlisting}[style=plain]
+.....                     [100%]
+5 passed in 0.05s
+\end{lstlisting}
+    A failing test shows exactly which \code{assert} broke.
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Why tests matter: a bug in our own Lab 1}
+  \begin{columns}[T]
+    \column{0.5\textwidth}
+    Original Lab 1 prime check:
+\begin{lstlisting}
+def lab1_is_prime(x):
+    for i in range(2, int(x / 2)):
+        if x % i == 0:
+            return False
+    return True
+
+lab1_is_prime(4)   # True  !!!
+\end{lstlisting}
+    \column{0.47\textwidth}
+    \begin{alertblock}{What happened?}
+      For $x = 4$: \code{range(2, 2)} is \textbf{empty}, the loop never runs,
+      and the function returns \code{True}.
+    \end{alertblock}
+    \begin{block}{The fix, protected by a test}
+      \small Loop up to $\sqrt{x}$ (\code{int(x**0.5) + 1}).\\
+      \code{test\_not\_primes} checks 4, so the bug can never come back.
+    \end{block}
+  \end{columns}
+\end{frame}
+
+% =====================================================================
+\section{Build and share}
+
+\begin{frame}[fragile]{Step 6b: build the package}
+\begin{lstlisting}[style=sh]
+pip install build
+python -m build
+\end{lstlisting}
+\begin{lstlisting}[style=plain]
+Successfully built mylabkit-0.1.0.tar.gz and mylabkit-0.1.0-py3-none-any.whl
+\end{lstlisting}
+  \begin{columns}[T]
+    \column{0.48\textwidth}
+    \textbf{\code{dist/} now contains}
+    \begin{itemize}\small
+      \item \textbf{wheel} \code{.whl}: ready to install, what \code{pip} downloads
+      \item \textbf{sdist} \code{.tar.gz}: the source code
+    \end{itemize}
+    \small Wheel name: \code{name-version-python-abi-platform}\\
+    \code{py3-none-any} = pure Python, any OS.
+    \column{0.48\textwidth}
+    \textbf{A wheel is just a zip file:}
+\begin{lstlisting}[style=plain]
+mylabkit/__init__.py
+mylabkit/basics.py
+mylabkit/pandas_help.py
+mylabkit-0.1.0.dist-info/METADATA
+mylabkit-0.1.0.dist-info/WHEEL
+mylabkit-0.1.0.dist-info/RECORD
+\end{lstlisting}
+  \end{columns}
+\end{frame}
+
+\begin{frame}[fragile]{Three ways to share your package}
+  \renewcommand{\arraystretch}{1.4}
+  \begin{tabular}{@{}p{0.3\textwidth}p{0.63\textwidth}@{}}
+    \toprule
+    \textbf{How} & \textbf{Your classmates run}\\
+    \midrule
+    1.\ Send the \code{.whl} file\newline\small(email, Canvas, USB)
+      & \code{pip install mylabkit-0.1.0-py3-none-any.whl}\\
+    2.\ Push to GitHub
+      & {\footnotesize\code{pip install git+https://github.com/<user>/mylabkit.git}}\\
+    3.\ Publish on PyPI
+      & \code{pip install mylabkit}\\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.6em}
+
+  \textbf{Publishing on PyPI:}
+\begin{lstlisting}[style=sh]
+pip install twine
+twine upload --repository testpypi dist/*    # practice server first: test.pypi.org
+twine upload dist/*                          # the real PyPI
+\end{lstlisting}
+  \small You need a free account and an API token. Names on PyPI are unique: pick something like \code{mylabkit-yourname}.
+\end{frame}
+
+\begin{frame}[fragile]{Real example: install today's package from GitHub}
+  Our finished package \code{dat561kit} lives in a sub-folder of the class repository:
+  \begin{center}\url{https://github.com/salihtutun/python_packaging_lesson}\end{center}
+  Anyone can install it with \textbf{one command} (note \code{\#subdirectory=}):
+\begin{lstlisting}[style=sh,basicstyle=\ttfamily\scriptsize\color{white}]
+pip install "git+https://github.com/salihtutun/python_packaging_lesson.git#subdirectory=dat561kit"
+\end{lstlisting}
+\begin{lstlisting}
+import dat561kit as dk
+dk.estimate_pi(100_000, seed=0)              # Lab 8 Monte Carlo
+cars = dk.load_mtcars()                      # the CSV ships inside the package
+cars["car_name"].apply(dk.japanese_car)      # Lab 11
+\end{lstlisting}
+  \small \code{pip} downloads the repository, reads \code{dat561kit/pyproject.toml}, builds a wheel and installs it.
+\end{frame}
+
+\begin{frame}{Versions: Semantic Versioning}
+  \centering
+  {\Huge \textcolor{badred}{1}.\textcolor{orange!90!black}{4}.\textcolor{okgreen}{2}}\\[0.3em]
+  \begin{tabular}{ccc}
+    \textcolor{badred}{MAJOR} & \textcolor{orange!90!black}{MINOR} & \textcolor{okgreen}{PATCH}
+  \end{tabular}
+  \vspace{1em}
+
+  \raggedright
+  \begin{tabular}{@{}lll@{}}
+    \toprule
+    \textbf{Change} & \textbf{Example} & \textbf{New version}\\
+    \midrule
+    Bug fix (e.g.\ the \code{is\_prime(4)} bug) & fix a wrong result & 0.1.0 $\rightarrow$ 0.1.\textbf{1}\\
+    New feature, old code still works & add \code{burrito\_or\_bowl} & 0.1.0 $\rightarrow$ 0.\textbf{2}.0\\
+    Breaking change & rename a function & 0.1.0 $\rightarrow$ \textbf{1}.0.0\\
+    \bottomrule
+  \end{tabular}
+  \vspace{0.8em}
+
+  \small Release checklist: change \code{version} in \code{pyproject.toml} (and \code{\_\_version\_\_}),
+  run \code{pytest}, delete old \code{dist/}, \code{python -m build}, upload.
+\end{frame}
+
+% =====================================================================
+\section{Wrap-up}
+
+\begin{frame}{Common errors and how to fix them}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.3}
+  \begin{tabular}{@{}p{0.38\textwidth}p{0.27\textwidth}p{0.29\textwidth}@{}}
+    \toprule
+    \textbf{Error} & \textbf{Cause} & \textbf{Fix}\\
+    \midrule
+    \code{ModuleNotFoundError: No module named 'mylabkit'}
+      & Not installed, or another environment/kernel
+      & \code{\%pip install -e .}, restart the kernel\\
+    \code{ImportError: attempted relative import with no known parent package}
+      & Ran \code{python basics.py} directly
+      & Import the package instead\\
+    Old code still runs after an edit
+      & Installed without \code{-e}, or no reload
+      & \code{pip install -e .}, restart or \code{\%autoreload 2}\\
+    \code{AttributeError: module 'mylabkit' has no attribute ...}
+      & Function not exported in \code{\_\_init\_\_.py}
+      & Add a \code{from .module import ...} line\\
+    \code{File already exists} on upload
+      & That version is already on PyPI
+      & Increase the version, rebuild\\
+    \bottomrule
+  \end{tabular}
+\end{frame}
+
+\begin{frame}{Checklist: your package in 6 steps}
+  \begin{enumerate}
+    \setlength\itemsep{0.6em}
+    \item Put your functions in \textbf{modules} (\code{.py} files), grouped by topic, with docstrings.
+    \item Put the modules in \code{src/<name>/} with an \textbf{\code{\_\_init\_\_.py}}.
+    \item Describe the project in \textbf{\code{pyproject.toml}}: name, version, dependencies.
+    \item \textbf{\code{pip install -e .}} $\rightarrow$ \code{import} it from anywhere.
+    \item Write \textbf{tests} and run \textbf{\code{pytest}}.
+    \item \textbf{\code{python -m build}} $\rightarrow$ share the wheel (file, GitHub, PyPI).
+  \end{enumerate}
+  \vspace{0.5em}
+  \begin{block}{Our two example packages}
+    \small
+    \code{mylabkit}: built from scratch in today's notebook (Labs 1, 5, 9, 11, 13)\\
+    \code{dat561kit}: the finished version, with Lab 8 Monte Carlo and the
+    \code{mtcars} data inside the package
+  \end{block}
+\end{frame}
+
+\begin{frame}{Lab exercises}
+  \textbf{Get the materials:} \url{https://github.com/salihtutun/python_packaging_lesson}\\
+  \small (green \textbf{Code} button $\rightarrow$ \textbf{Download ZIP}), then open
+  \code{Lab\_Build\_Your\_Own\_Package.ipynb}.\normalsize
+  \vspace{0.4em}
+  \vspace{0.5em}
+  \begin{enumerate}
+    \setlength\itemsep{0.6em}
+    \item Add a module \code{chipotle.py} to \code{mylabkit} with the Lab 9 function
+          \code{burrito\_or\_bowl(item)} $\rightarrow$ \code{"Burrito"}, \code{"Bowl"} or \code{"Other"}.
+    \item Export it in \code{\_\_init\_\_.py} so \code{mk.burrito\_or\_bowl(...)} works.
+    \item Write \code{tests/test\_chipotle.py} and run \code{pytest}.
+    \item \textbf{Bonus:} change the version to \code{0.2.0}, rebuild, and find the new wheel in \code{dist/}.
+    \item \textbf{Challenge:} add the Lab 8 Monte Carlo functions as a \code{simulation.py} module
+          (remember to add \code{numpy} to \code{dependencies}).
+  \end{enumerate}
+\end{frame}
+
+\begin{frame}{Resources}
+  \begin{itemize}
+    \setlength\itemsep{0.8em}
+    \item \textbf{Today's materials} (notebook, slides, \code{dat561kit}): \url{https://github.com/salihtutun/python_packaging_lesson}
+    \item Python Packaging User Guide: \url{https://packaging.python.org}
+    \item Writing \code{pyproject.toml}: \url{https://packaging.python.org/en/latest/guides/writing-pyproject-toml/}
+    \item pytest documentation: \url{https://docs.pytest.org}
+    \item Practice publishing: \url{https://test.pypi.org}
+    \item Semantic Versioning: \url{https://semver.org}
+  \end{itemize}
+  \vspace{1.5em}
+  \centering
+  {\Large \textbf{Questions?}}
+\end{frame}
+
+\end{document}

@@ -1,0 +1,43 @@
+# pyproject.toml — the ONE file that describes your package to pip.
+
+# 1) BUILD SYSTEM — which tool turns the code into an installable package
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+# 2) PROJECT METADATA — what pip and PyPI need to know
+[project]
+name = "dat561kit"                 # name used with `pip install`
+version = "0.1.0"                  # MAJOR.MINOR.PATCH
+description = "Reusable functions from the DAT 561 labs, bundled as a Python package."
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "DAT 561 Class" }]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Intended Audience :: Education",
+]
+
+# Packages that pip installs automatically together with ours
+dependencies = [
+    "numpy",
+    "pandas",
+]
+
+# Extras:  pip install "dat561kit[dev]"
+[project.optional-dependencies]
+dev = ["pytest", "build"]
+
+# 3) TOOL SETTINGS
+# Our code lives inside the src/ folder
+[tool.setuptools.packages.find]
+where = ["src"]
+
+# Ship the CSV file(s) in dat561kit/data/ inside the package
+[tool.setuptools.package-data]
+dat561kit = ["data/*.csv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
