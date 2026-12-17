@@ -68,3 +68,8 @@ To remove it: `pip uninstall dat561kit`
 ## Requirements
 
 Python 3.9+ with `pandas`, `numpy`, `matplotlib` and Jupyter. Anaconda includes all of them.
+
+---
+
+> Maintained by [Salih Tutun, PhD](https://github.com/salihtutun) · [Cobsmind](https://cobsmind.com/en/) · [WashU Olin](https://olin.wustl.edu)
+
